@@ -94,12 +94,12 @@ export default function DataTable({
                             />
                         ))}
                     </colgroup>
-                    <thead className="sticky top-0 z-40 px-3 left-0 shadow-[8px_0_10px_-8px_rgba(15,27,61,0.25)] py-3.5 text-start whitespace-nowrap font-['Plus_Jakarta_Sans',sans-serif] font-semibold tracking-normal capitalize text-th-ink text-[12.5px] 2xl:text-base bg-th border-b border-th-line cursor-pointer hover:brightness-[0.98] dark:hover:brightness-110">
+                    <thead className="sticky top-0 z-40 px-3 left-0 shadow-[8px_0_10px_-8px_rgba(15,27,61,0.25)] py-3.5 text-start whitespace-nowrap font-['Plus_Jakarta_Sans',sans-serif] font-semibold tracking-normal capitalize text-th-ink text-[12.5px] min-[1920px]:text-base bg-th border-b border-th-line cursor-pointer hover:brightness-[0.98] dark:hover:brightness-110">
                         <tr>
                             {columns.map((col, index) => (
                                 <th
                                     key={getColumnKey(col, index)}
-                                    className={`px-[14px] py-[11px] min-[1920px]:px-5 min-[1920px]:py-[14px] text-left font-semibold tracking-normal text-th-ink text-[13px] 2xl:text-xl shadow-[inset_0_-1px_0_var(--color-th-line)] ${col.sortable ? 'cursor-pointer hover:bg-blue-100/50 dark:hover:bg-slate-700' : ''}`}
+                                    className={`px-[14px] py-[11px] min-[1920px]:px-5 min-[1920px]:py-[14px] text-left font-semibold tracking-normal text-th-ink text-[13px] min-[1920px]:text-xl shadow-[inset_0_-1px_0_var(--color-th-line)] ${col.sortable ? 'cursor-pointer hover:bg-blue-100/50 dark:hover:bg-slate-700' : ''}`}
                                     onClick={() => col.sortable && onSort && onSort(col.key)}
                                 >
                                     <div className="flex items-center gap-1.5">
@@ -139,7 +139,7 @@ export default function DataTable({
                                     {columns.map((col, colIndex) => (
                                         <td
                                             key={`${rowIndex}-${getColumnKey(col, colIndex)}`}
-                                            className="px-[14px] py-[12px] min-[1920px]:px-5 min-[1920px]:py-[15px] align-top text-[13px] 2xl:text-xl leading-normal text-left text-ink break-words overflow-hidden"
+                                            className="px-[14px] py-[12px] min-[1920px]:px-5 min-[1920px]:py-[15px] align-top text-[13px] min-[1920px]:text-xl leading-normal text-left text-ink break-words overflow-hidden"
                                         >
                                             {col.render
                                                 ? col.render(getNestedValue(row, col.key), row)

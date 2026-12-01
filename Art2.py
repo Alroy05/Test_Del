@@ -1,11 +1,11 @@
 'use client';
 
-import React, { useEffect, useState, useRef, useMemo } from "react";
+import React, { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import ReactSelect, { components } from "react-select";
 import DOMPurify from 'dompurify';
-import DataTable from "@/components/DataTable";
+import TableContainer from "@/components/TableContainer";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import { callBackend, callBackendFormData, formatDateTime} from "@/lib/helpers";
 import clsx from "clsx";
@@ -387,15 +387,6 @@ const RequestorArtifactory = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [isDarkMode, setIsDarkMode] = useState(false);
 
-  const [sortColumn, setSortColumn] = useState<string>("created_date");
-  const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
-
-  const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
-  const [isPageDropdownOpen, setIsPageDropdownOpen] = useState(false);
-  const [tableError, setTableError] = useState('');
-  const dropdownRef = useRef<HTMLDivElement>(null);
-
   useEffect(() => {
     const observer = new MutationObserver(() =>
       setIsDarkMode(document.documentElement.classList.contains("dark"))
@@ -448,7 +439,6 @@ const RequestorArtifactory = () => {
         setAllData(data.data);
         setTableData(data.data.logUpdateData);
         setLogTypeOptions(objectToArray(data.data.logEventList));
-        setCurrentPage(1);
       } else {
         toast.error(data.message);
       }
@@ -459,69 +449,58 @@ const RequestorArtifactory = () => {
     }
   };
 
-  const handleSort = (column: string) => {
-    if (sortColumn === column) {
-      setSortOrder(prev => prev === "asc" ? "desc" : "asc");
-    } else {
-      setSortColumn(column);
-      setSortOrder("asc");
-    }
-    setCurrentPage(1);
-  };
+  const totalRecords = tableData.length;
 
-  const sortedData = useMemo(() => {
-    if (!sortColumn) return tableData;
-    return [...tableData].sort((a, b) => {
-      const aVal = a[sortColumn] ?? "";
-      const bVal = b[sortColumn] ?? "";
-      if (aVal < bVal) return sortOrder === "asc" ? -1 : 1;
-      if (aVal > bVal) return sortOrder === "asc" ? 1 : -1;
-      return 0;
-    });
-  }, [tableData, sortColumn, sortOrder]);
-
-  const totalRecords = sortedData.length;
-  const totalPages = Math.max(1, Math.ceil(totalRecords / pageSize));
-  const paginatedData = sortedData.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-
-
+  /* TableContainer column format: Header / accessor / Cell({ row: { original } }) */
   const columns = useMemo(() => [
     {
-      key: "created_date",
-      label: "Date",
-      sortable: true,
-      width: "w-31",
-      render: (value: any) => <DateCell value={value} />,
+      Header: "Date",
+      accessor: "created_date",
+      width: "124px",
+      Cell: ({ row }: any) => <DateCell value={row.original.created_date} />,
     },
     {
-      key: "created_by_name",
-      label: "Name",
-      width: "w-34",
-      render: (value: any) =>
-        isBlank(value) ? <span className="text-ink-faint">-</span> : <span className="font-semibold">{value}</span>,
+      Header: "Name",
+      accessor: "created_by_name",
+      canSort: false,
+      width: "136px",
+      wrap: true,
+      Cell: ({ row }: any) =>
+        isBlank(row.original.created_by_name)
+          ? <span className="text-ink-faint">-</span>
+          : <span className="font-semibold">{row.original.created_by_name}</span>,
     },
     {
-      key: "response_for",
-      label: "Response For",
-      width: "w-40",
-      render: (value: any) =>
-        isBlank(value) ? <span className="text-ink-faint">-</span> : <span>{formatResponseFor(value)}</span>,
+      Header: "Response For",
+      accessor: "response_for",
+      canSort: false,
+      width: "160px",
+      wrap: true,
+      Cell: ({ row }: any) =>
+        isBlank(row.original.response_for)
+          ? <span className="text-ink-faint">-</span>
+          : <span>{formatResponseFor(row.original.response_for)}</span>,
     },
     {
-      key: "new_value_str",
-      label: "Update",
-      width: "w-96",
-      render: (_: any, row: any) => <UpdateCell row={row} requestId={requestId} />,
+      Header: "Update",
+      accessor: "new_value_str",
+      canSort: false,
+      width: "384px",
+      wrap: true,
+      Cell: ({ row }: any) => <UpdateCell row={row.original} requestId={requestId} />,
     },
     {
-      key: "old_value_str",
-      label: "Old Data",
-      width: "w-38",
-      render: (value: any, row: any) =>
-        row.event == 10 ? (
+      Header: "Old Data",
+      accessor: "old_value_str",
+      canSort: false,
+      width: "152px",
+      wrap: true,
+      Cell: ({ row }: any) => {
+        const value = row.original.old_value_str;
+        return row.original.event == 10 ? (
           <div className="text-ink-muted">
             <Event10Value
-              value={row.old_value ?? value}
+              value={row.original.old_value ?? value}
               requestId={requestId}
             />
           </div>
@@ -529,26 +508,29 @@ const RequestorArtifactory = () => {
           <RichText html={value ?? ""} className="text-ink-muted" />
         ) : (
           <span className="text-ink-faint">-</span>
-        ),
-    },
-    // {
-    //   key: "old_value_str",
-    //   label: "Old Data",
-    //   width: "w-48",
-    // },
-    {
-      key: "event_string",
-      label: "Type",
-      width: "w-46",
-      render: (value: any) => <TypePill value={value} />,
+        );
+      },
     },
     {
-      key: "user_role",
-      label: "User Role",
-      width: "w-32",
-      render: (value: any) => (
-        <span className={clsx("text-[1em]", isBlank(value) ? "text-ink-faint" : "text-ink-muted")}>{isBlank(value) ? "-" : value}</span>
-      ),
+      Header: "Type",
+      accessor: "event_string",
+      canSort: false,
+      width: "184px",
+      wrap: true,
+      Cell: ({ row }: any) => <TypePill value={row.original.event_string} />,
+    },
+    {
+      Header: "User Role",
+      accessor: "user_role",
+      canSort: false,
+      width: "128px",
+      wrap: true,
+      Cell: ({ row }: any) => {
+        const value = row.original.user_role;
+        return (
+          <span className={clsx("text-[1em]", isBlank(value) ? "text-ink-faint" : "text-ink-muted")}>{isBlank(value) ? "-" : value}</span>
+        );
+      },
     },
   ], [requestId]);
 
@@ -621,23 +603,13 @@ const RequestorArtifactory = () => {
               </div>
             </div>
 
-            <DataTable
+            {/* Sorting and pagination now live inside TableContainer */}
+            <TableContainer
               columns={columns}
-              data={paginatedData}
-              currentPage={currentPage}
-              setCurrentPage={setCurrentPage}
-              pageSize={pageSize}
-              setPageSize={setPageSize}
-              totalPages={totalPages}
-              totalRecords={totalRecords}
-              isDropdownOpen={isPageDropdownOpen}
-              setIsDropdownOpen={setIsPageDropdownOpen}
-              dropdownRef={dropdownRef}
-              setError={setTableError}
-              sortColumn={sortColumn}
-              sortOrder={sortOrder}
-              onSort={handleSort}
-              stickyHeader
+              data={tableData ?? []}
+              initialSort={{ key: "created_date", direction: "desc" }}
+              autoResetPage
+              getRowId={(row: any, index: number) => row.id ?? index}
             />
           </section>
         </div>

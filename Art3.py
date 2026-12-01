@@ -7,8 +7,12 @@ interface Column {
   Header: string;
   accessor?: string;
   Cell?: (props: any) => any;
+  /* Columns with an accessor are sortable unless this is false */
   canSort?: boolean;
+  /* Any CSS width, e.g. "160px" or "10rem" (not a Tailwind class) */
   width?: string;
+  /* Let long cell content wrap instead of staying on one line */
+  wrap?: boolean;
 }
 
 interface TableContainerProps {
@@ -17,6 +21,12 @@ interface TableContainerProps {
   total?: string | number;
   isGlobalSearch?: boolean;
   isGlobalFilter?: boolean;
+  /* Sort applied on first render, e.g. { key: "created_date", direction: "desc" } */
+  initialSort?: { key: string; direction: 'asc' | 'desc' } | null;
+  /* Go back to page 1 whenever the data array changes (e.g. after a filter) */
+  autoResetPage?: boolean;
+  /* Stable key per row, so cells with their own state stay on the right row */
+  getRowId?: (row: any, index: number) => string | number;
 }
 
 const TableContainer: React.FC<TableContainerProps> = ({
@@ -25,11 +35,20 @@ const TableContainer: React.FC<TableContainerProps> = ({
   total,
   isGlobalSearch = false,
   isGlobalFilter = false,
+  initialSort = null,
+  autoResetPage = false,
+  getRowId,
 }) => {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [searchTerm, setSearchTerm] = useState("");
-  const [sortConfig, setSortConfig] = useState<{ key: string; direction: 'asc' | 'desc' } | null>(null);
+  const [sortConfig, setSortConfig] = useState<{ key: string; direction: 'asc' | 'desc' } | null>(initialSort);
+
+  useEffect(() => {
+    if (autoResetPage) setCurrentPage(1);
+  }, [data, autoResetPage]);
+
+  const isSortable = (column: Column) => !!column.accessor && column.canSort !== false;
 
   // Filter data based on search term
   const filteredData = useMemo(() => {
@@ -47,8 +66,8 @@ const TableContainer: React.FC<TableContainerProps> = ({
     if (!sortConfig) return filteredData;
 
     const sorted = [...filteredData].sort((a, b) => {
-      const aValue = a[sortConfig.key];
-      const bValue = b[sortConfig.key];
+      const aValue = a[sortConfig.key] ?? "";
+      const bValue = b[sortConfig.key] ?? "";
 
       if (aValue < bValue) {
         return sortConfig.direction === 'asc' ? -1 : 1;
@@ -68,7 +87,12 @@ const TableContainer: React.FC<TableContainerProps> = ({
     return sortedData.slice(startIndex, startIndex + pageSize);
   }, [sortedData, currentPage, pageSize]);
 
-  const totalPages = Math.ceil(sortedData.length / pageSize);
+  const totalPages = Math.max(1, Math.ceil(sortedData.length / pageSize));
+
+  // Keep the current page valid when the data shrinks
+  useEffect(() => {
+    if (currentPage > totalPages) setCurrentPage(totalPages);
+  }, [currentPage, totalPages]);
 
   const handleSort = (columnKey: string) => {
     let direction: 'asc' | 'desc' = 'asc';
@@ -142,13 +166,13 @@ const TableContainer: React.FC<TableContainerProps> = ({
               {columns.map((column, idx) => (
                 <th
                   key={idx}
-                  className="px-4 py-3 text-left font-semibold border border-gray-300 cursor-pointer text-[13px] text-white tracking-wider"
-                  onClick={() => column.accessor && handleSort(column.accessor)}
-                  style={{ width: column.width }}
+                  className={`px-4 py-3 text-left font-semibold border border-gray-300 text-[13px] text-white tracking-wider ${isSortable(column) ? "cursor-pointer" : ""}`}
+                  onClick={() => isSortable(column) && handleSort(column.accessor!)}
+                  style={{ width: column.width, minWidth: column.width }}
                 >
                   <div className="flex items-center">
                     {column.Header}
-                    {column.accessor && getSortIcon(column.accessor)}
+                    {isSortable(column) && getSortIcon(column.accessor!)}
                   </div>
                 </th>
               ))}
@@ -158,9 +182,13 @@ const TableContainer: React.FC<TableContainerProps> = ({
           <tbody className="divide-y divide-neutral-300/80 dark:divide-neutral-800">
             {paginatedData.length > 0 ? (
               paginatedData.map((row, rowIdx) => (
-                <tr key={rowIdx} className="hover:bg-gray-50 border-b border-gray-200 ">
+                <tr key={getRowId ? getRowId(row, rowIdx) : rowIdx} className="hover:bg-gray-50 dark:hover:bg-neutral-800 border-b border-gray-200 ">
                   {columns.map((column, colIdx) => (
-                    <td key={colIdx} className="px-4 py-3 border border-gray-300 whitespace-nowrap text-[13px] text-neutral-900 dark:text-neutral-100">
+                    <td
+                      key={colIdx}
+                      style={{ width: column.width, minWidth: column.width }}
+                      className={`px-4 py-3 border border-gray-300 text-[13px] text-neutral-900 dark:text-neutral-100 ${column.wrap ? "align-top whitespace-normal break-words" : "whitespace-nowrap"}`}
+                    >
                       {column.Cell 
                         ? column.Cell({ row: { original: row } })
                         : column.accessor 

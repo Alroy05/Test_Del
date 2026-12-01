@@ -565,7 +565,7 @@ const RequestorArtifactory = () => {
       <div className="flex-1 overflow-y-auto p-3 min-h-[calc(100vh-8.5rem)] bg-white dark:bg-slate-950">
         {isLoading && <LoadingOverlay />}
 
-        <div className="max-w-[1400px] min-[1920px]:max-w-none mx-auto space-y-3 pb-20">
+        <div className="w-full space-y-3 pb-20">
           <TitleBar
             sarId={requestId}
             projectName={allData?.projectName ?? "—"}

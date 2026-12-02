@@ -11,9 +11,10 @@ import {
   ChevronLeft,
   ShieldHalfIcon,
 } from "lucide-react";
-import { useRouter, usePathname } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useRole } from "@/lib/RoleContext";
 import Image from "next/image";
+import Link from "next/link";
 import Tooltip from "@/components/Tooltip";
 
 import logoDark from "@/assets/images/logo-dark.png";
@@ -25,7 +26,6 @@ interface SidebarProps {
 
 export default function SideBar({ sidebarOpen, setSidebarOpen }: SidebarProps) {
   const [expandedItems, setExpandedItems] = useState<number[]>([]);
-  const router = useRouter();
   const { currentRole } = useRole();
   const roleId = currentRole?.id || "";
   const pathname = usePathname();
@@ -127,6 +127,9 @@ export default function SideBar({ sidebarOpen, setSidebarOpen }: SidebarProps) {
 
   const filteredLinks = links.filter((link) => link.roles?.includes(roleId));
 
+  // Only used for parent items (items with children). Items with an href are
+  // rendered as <Link> so the browser offers "Open link in new tab" on
+  // right-click and supports Ctrl/Cmd+click and middle-click.
   const handleItemClick = (link: any, index: number) => {
     if (!sidebarOpen && link.children) {
       if (setSidebarOpen) {
@@ -146,13 +149,7 @@ export default function SideBar({ sidebarOpen, setSidebarOpen }: SidebarProps) {
           ? prev.filter((item) => item !== index)
           : [...prev, index],
       );
-    } else {
-      router.push(link.href);
     }
-  };
-
-  const handleChildClick = (href: string) => {
-    router.push(href);
   };
 
   const toggleSidebar = () => {
@@ -226,10 +223,7 @@ export default function SideBar({ sidebarOpen, setSidebarOpen }: SidebarProps) {
           const showMainMenuHeader = index === 0;
           const showWorkflowsHeader = index === 3;
 
-          const NavItem = (
-            <button
-              onClick={() => handleItemClick(link, index)}
-              className={`
+          const navItemClassName = `
                     flex items-center w-full cursor-pointer
                     ${sidebarOpen ? "px-4 py-3.5" : "px-3 py-3 justify-center"}
                     rounded-xl relative transition-all duration-200
@@ -238,8 +232,10 @@ export default function SideBar({ sidebarOpen, setSidebarOpen }: SidebarProps) {
                         ? "bg-white/10 text-white shadow-inner border border-white/5 backdrop-blur-sm"
                         : "text-slate-400 hover:text-white hover:bg-white/10"
                     }
-                  `}
-            >
+                  `;
+
+          const navItemContent = (
+            <>
               {isActive && (
                 <div className="absolute left-0 top-0 bottom-0 w-1 bg-blue-500 rounded-l-xl"></div>
               )}
@@ -269,8 +265,23 @@ export default function SideBar({ sidebarOpen, setSidebarOpen }: SidebarProps) {
                       `}
                 />
               )}
-            </button>
+            </>
           );
+
+          const NavItem =
+            link.href && !link.children ? (
+              <Link href={link.href} className={navItemClassName}>
+                {navItemContent}
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={() => handleItemClick(link, index)}
+                className={navItemClassName}
+              >
+                {navItemContent}
+              </button>
+            );
 
           return (
             <React.Fragment key={index}>
@@ -315,9 +326,9 @@ export default function SideBar({ sidebarOpen, setSidebarOpen }: SidebarProps) {
                       .map((child: any, childIndex: number) => {
                         const isChildActive = pathname === child.href;
                         return (
-                          <button
+                          <Link
                             key={childIndex}
-                            onClick={() => handleChildClick(child.href)}
+                            href={child.href}
                             className={`
                                     w-full flex items-center px-4 py-2.5 text-[13px] rounded-lg transition-all duration-150 cursor-pointer
                                     ${
@@ -328,7 +339,7 @@ export default function SideBar({ sidebarOpen, setSidebarOpen }: SidebarProps) {
                                 `}
                           >
                             <span className="truncate">{child.name}</span>
-                          </button>
+                          </Link>
                         );
                       })}
                   </div>

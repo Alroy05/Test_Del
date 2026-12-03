@@ -60,6 +60,32 @@ RISK_STATEMENT_SAAS = (
 )
 
 
+# Header JSON keys mirrored onto RequestorTeam columns.
+# header_name -> {json_key: RequestorTeam field}
+HEADER_TO_REQUEST_FIELDS = {
+    "header_first_page": {"overall_risk": "overall_risk"},
+}
+
+
+def sync_request_fields_from_header(
+    request_details, header_name, old_json_data, new_json_data
+):
+    field_map = HEADER_TO_REQUEST_FIELDS.get(header_name, {})
+    old_json_data = old_json_data or {}
+    changed_fields = []
+
+    for json_key, model_field in field_map.items():
+        if json_key not in new_json_data:
+            continue
+        if new_json_data[json_key] == old_json_data.get(json_key):
+            continue
+        setattr(request_details, model_field, new_json_data[json_key])
+        changed_fields.append(model_field)
+
+    if changed_fields:
+        request_details.save(update_fields=changed_fields + ["updated_on"])
+
+
 def get_default_template_html(header_name: str) -> str:
     default_row = (
         DefaultTemplateData.objects.filter(header_name=header_name, is_active=2)
@@ -283,6 +309,13 @@ def save_sar_form_data(
                     continue
 
                 needs_refresh = True
+
+                sync_request_fields_from_header(
+                    request_details=request_details,
+                    header_name=header_name,
+                    old_json_data=existing_row.json_data if existing_row else {},
+                    new_json_data=new_json_data,
+                )
 
                 if existing_row:
                     SarJsonHistoryData.objects.create(

@@ -1,6 +1,4 @@
 import os
-from dataclasses import dataclass
-from typing import Any, Callable
 from urllib.parse import quote
 from django.conf import settings
 from django.db import transaction
@@ -60,121 +58,6 @@ RISK_STATEMENT_SAAS = (
     "for the Provisional ATO and represents the residual risk of the production "
     "deployment."
 )
-
-
-# ---------------------------------------------------------------------------
-# SAR header -> RequestorTeam propagation
-# ---------------------------------------------------------------------------
-
-VALID_OVERALL_RISKS = {"LOW", "MEDIUM", "HIGH"}
-
-
-def _normalize_overall_risk(value):
-    if value is None:
-        return None
-
-    risk = str(value).strip().upper()
-
-    if not risk:
-        return None
-
-    if risk not in VALID_OVERALL_RISKS:
-        raise ValueError(
-            f"Invalid overall_risk '{value}'. "
-            f"Expected one of: {', '.join(sorted(VALID_OVERALL_RISKS))}."
-        )
-
-    return risk
-
-
-@dataclass(frozen=True)
-class HeaderFieldPropagation:
-    """
-    Describes how one key inside a SAR header's json_data maps onto a
-    RequestorTeam column.
-
-    json_key     - key inside SarTemplateJsonData.json_data
-    model_field  - attribute on RequestorTeam to update
-    normalize    - turns the raw JSON value into the value stored on the
-                   model (also used when comparing old vs new JSON values).
-                   May raise ValueError to reject an invalid value.
-    """
-
-    json_key: str
-    model_field: str
-    normalize: Callable[[Any], Any] = lambda value: value
-
-
-# Register new header -> RequestorTeam propagations here. Each header can
-# propagate any number of keys.
-HEADER_REQUEST_PROPAGATION_MAP: dict[str, list[HeaderFieldPropagation]] = {
-    "header_first_page": [
-        HeaderFieldPropagation(
-            json_key="overall_risk",
-            model_field="overall_risk",
-            normalize=_normalize_overall_risk,
-        ),
-    ],
-}
-
-
-def propagate_header_changes_to_request(
-    request_details,
-    header_name,
-    old_json_data,
-    new_json_data,
-) -> dict:
-    """
-    Copy registered header values onto the RequestorTeam row when they changed.
-
-    A field is propagated only when its key is present in the new JSON and its
-    (normalized) value differs from the previous JSON. Values that did not
-    change in the header are left alone, so an unrelated save never overwrites
-    a RequestorTeam value that was updated somewhere else.
-
-    Returns {model_field: {"old": ..., "new": ...}} for every field written.
-    """
-    propagations = HEADER_REQUEST_PROPAGATION_MAP.get(header_name)
-
-    if not propagations:
-        return {}
-
-    old_json_data = old_json_data if isinstance(old_json_data, dict) else {}
-    new_json_data = new_json_data if isinstance(new_json_data, dict) else {}
-
-    changed_fields = {}
-
-    for propagation in propagations:
-        if propagation.json_key not in new_json_data:
-            continue
-
-        new_value = propagation.normalize(new_json_data.get(propagation.json_key))
-        try:
-            old_value = propagation.normalize(old_json_data.get(propagation.json_key))
-        except ValueError:
-            # A bad value already stored in the old JSON must not block saving
-            # a corrected one; treat it as "different" so the new value is applied.
-            old_value = object()
-
-        if new_value == old_value:
-            continue
-
-        current_value = getattr(request_details, propagation.model_field)
-
-        if current_value == new_value:
-            continue
-
-        setattr(request_details, propagation.model_field, new_value)
-
-        changed_fields[propagation.model_field] = {
-            "old": current_value,
-            "new": new_value,
-        }
-
-    if changed_fields:
-        request_details.save(update_fields=[*changed_fields.keys(), "updated_on"])
-
-    return changed_fields
 
 
 def get_default_template_html(header_name: str) -> str:
@@ -363,7 +246,6 @@ def save_sar_form_data(
 
     updated_headers = []
     skipped_headers = []
-    request_updates = {}
 
     with transaction.atomic():
         if action != "send_to_sec_res":
@@ -401,18 +283,6 @@ def save_sar_form_data(
                     continue
 
                 needs_refresh = True
-
-                if not json_unchanged:
-                    request_updates.update(
-                        propagate_header_changes_to_request(
-                            request_details=request_details,
-                            header_name=header_name,
-                            old_json_data=(
-                                existing_row.json_data if existing_row else {}
-                            ),
-                            new_json_data=new_json_data,
-                        )
-                    )
 
                 if existing_row:
                     SarJsonHistoryData.objects.create(
@@ -468,7 +338,6 @@ def save_sar_form_data(
     return {
         "updated_headers": updated_headers,
         "skipped_headers": skipped_headers,
-        "request_updates": request_updates,
     }
 
 
